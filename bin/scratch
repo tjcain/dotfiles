@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+# scratch - spin up a throwaway project with a working test loop, fast.
+#
+#   scratch go              a Go scratch project in ~/scratch/
+#   scratch py two-sum      named Python scratch project
+#   scratch -p ts lru       PRACTICE mode: ~/scratch/practice/ts/lru
+#   scratch -l              list existing scratches
+#
+# Practice mode matters: AGENTS.md tells coding agents not to write solutions
+# for anything under ~/scratch/practice/, so you can have Claude open in the
+# next pane as a rubber duck without it doing the work for you.
+
+set -euo pipefail
+
+ROOT="${SCRATCH_ROOT:-$HOME/scratch}"
+PRACTICE=0
+
+die() { printf 'scratch: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-0}"
+}
+
+list_scratches() {
+  [ -d "$ROOT" ] || die "no scratches yet ($ROOT does not exist)"
+  find "$ROOT" -mindepth 1 -maxdepth 4 -name '.scratch' -exec dirname {} \; 2>/dev/null \
+    | sed "s|^$HOME|~|" | sort
+  exit 0
+}
+
+while getopts ":plh" opt; do
+  case "$opt" in
+    p) PRACTICE=1 ;;
+    l) list_scratches ;;
+    h) usage 0 ;;
+    \?) die "unknown option -$OPTARG (try -h)" ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+[ $# -ge 1 ] || usage 1
+LANG_ARG="$1"
+NAME="${2:-scratch-$(date +%m%d-%H%M)}"
+
+case "$LANG_ARG" in
+  go)              LANG=go   ;;
+  py|python)       LANG=py   ;;
+  ts|typescript)   LANG=ts   ;;
+  js|javascript)   LANG=js   ;;
+  dart|flutter)    LANG=dart ;;
+  md|markdown)     LANG=md   ;;
+  *) die "unknown language '$LANG_ARG' (go, py, ts, js, dart, md)" ;;
+esac
+
+if [ "$PRACTICE" -eq 1 ]; then
+  DIR="$ROOT/practice/$LANG/$NAME"
+else
+  DIR="$ROOT/$LANG/$NAME"
+fi
+
+[ -e "$DIR" ] && die "$DIR already exists"
+mkdir -p "$DIR"
+cd "$DIR"
+
+# Marker file, so -l can find these and tools can detect a scratch.
+printf 'lang=%s\npractice=%s\ncreated=%s\n' "$LANG" "$PRACTICE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .scratch
+
+case "$LANG" in
+go)
+  go mod init "scratch/$NAME" >/dev/null 2>&1 || die "go mod init failed - is go installed?"
+  cat > main.go <<'EOF'
+package main
+
+import "fmt"
+
+func Solve(input []int) int {
+	return 0
+}
+
+func main() {
+	fmt.Println(Solve([]int{1, 2, 3}))
+}
+EOF
+  cat > main_test.go <<'EOF'
+package main
+
+import "testing"
+
+// Table-driven, because that's what an interviewer expects to see in Go.
+func TestSolve(t *testing.T) {
+	tests := []struct {
+		name  string
+		input []int
+		want  int
+	}{
+		{"empty", []int{}, 0},
+		{"single", []int{1}, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Solve(tt.input); got != tt.want {
+				t.Errorf("Solve(%v) = %d, want %d", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+EOF
+  RUN="go test ./... -v"
+  ;;
+
+py)
+  cat > solution.py <<'EOF'
+def solve(nums: list[int]) -> int:
+    return 0
+
+
+if __name__ == "__main__":
+    print(solve([1, 2, 3]))
+EOF
+  cat > test_solution.py <<'EOF'
+import pytest
+
+from solution import solve
+
+
+@pytest.mark.parametrize(
+    "nums,expected",
+    [
+        ([], 0),
+        ([1], 0),
+    ],
+)
+def test_solve(nums, expected):
+    assert solve(nums) == expected
+EOF
+  if command -v uv >/dev/null 2>&1; then
+    uv init --bare >/dev/null 2>&1 || true
+    uv add --dev pytest >/dev/null 2>&1 || true
+    RUN="uv run pytest -v"
+  else
+    RUN="pytest -v"
+  fi
+  ;;
+
+ts|js)
+  EXT=$([ "$LANG" = ts ] && echo ts || echo js)
+  cat > "package.json" <<EOF
+{
+  "name": "$NAME",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "vitest run", "watch": "vitest" }
+}
+EOF
+  cat > "solution.$EXT" <<'EOF'
+export function solve(nums) {
+  return 0;
+}
+EOF
+  cat > "solution.test.$EXT" <<'EOF'
+import { describe, expect, it } from "vitest";
+import { solve } from "./solution";
+
+describe("solve", () => {
+  it("handles an empty input", () => {
+    expect(solve([])).toBe(0);
+  });
+
+  it("handles a single element", () => {
+    expect(solve([1])).toBe(0);
+  });
+});
+EOF
+  if command -v pnpm >/dev/null 2>&1; then
+    pnpm add -D vitest >/dev/null 2>&1 || true
+    RUN="pnpm test"
+  else
+    RUN="npm test  (run 'npm i -D vitest' first)"
+  fi
+  ;;
+
+dart)
+  cat > pubspec.yaml <<EOF
+name: ${NAME//-/_}
+description: scratch
+environment:
+  sdk: ^3.5.0
+dev_dependencies:
+  test: ^1.25.0
+EOF
+  mkdir -p lib test
+  cat > lib/solution.dart <<'EOF'
+int solve(List<int> nums) {
+  return 0;
+}
+EOF
+  cat > test/solution_test.dart <<EOF
+import 'package:test/test.dart';
+import 'package:${NAME//-/_}/solution.dart';
+
+void main() {
+  test('handles an empty input', () {
+    expect(solve([]), 0);
+  });
+
+  test('handles a single element', () {
+    expect(solve([1]), 0);
+  });
+}
+EOF
+  if command -v fvm >/dev/null 2>&1; then
+    fvm dart pub get >/dev/null 2>&1 || true
+    RUN="fvm dart test"
+  else
+    RUN="dart test"
+  fi
+  ;;
+
+md)
+  cat > notes.md <<EOF
+# $NAME
+
+$(date +%Y-%m-%d)
+
+## Problem
+
+## Approach
+
+## Complexity
+
+- Time:
+- Space:
+
+## Notes
+EOF
+  RUN="(notes only)"
+  ;;
+esac
+
+if [ "$PRACTICE" -eq 1 ]; then
+  cat > PRACTICE.md <<EOF
+# $NAME
+
+## Problem statement
+
+## Constraints
+
+## Approach (write this BEFORE you code)
+
+## Complexity target
+
+- Time:
+- Space:
+
+## What went wrong
+EOF
+fi
+
+printf '\n  %s\n' "$DIR"
+printf '  test: %s\n\n' "$RUN"
+
+# Drop into the editor unless told not to.
+if [ -z "${SCRATCH_NO_EDIT:-}" ] && command -v "${EDITOR:-nvim}" >/dev/null 2>&1; then
+  exec "${EDITOR:-nvim}" .
+fi

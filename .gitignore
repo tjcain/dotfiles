@@ -1,1 +1,14 @@
+# Machine-specific and secret. Everything here is intentionally untracked.
+home/.config/zsh/local.zsh
+home/.config/git/config-keel
+home/.config/git/config-work
+home/.config/tmux/local.conf
+
+# Generated
 Brewfile.lock.json
+.DS_Store
+
+# Neovim runtime state. lazy-lock.json IS tracked (it pins plugin versions,
+# which is the whole point of committing it).
+home/.config/nvim/.luarc.json
+home/.config/nvim/spell/

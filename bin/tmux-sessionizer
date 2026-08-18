@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# tmux-sessionizer - fuzzy-pick a project and get a tmux session for it,
+# creating one if it doesn't exist. Bound to ctrl-f in zsh and prefix-f in tmux.
+#
+#   tmux-sessionizer            pick from the search paths below
+#   tmux-sessionizer ~/some/dir jump straight to that directory
+#
+# Search paths are configurable: set TS_SEARCH_PATHS to a colon-separated list.
+
+set -euo pipefail
+
+SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/keel:$HOME/work:$HOME/scratch:$HOME/.config}"
+
+if [ $# -eq 1 ]; then
+  selected="$1"
+else
+  # Look one and two levels deep in each search path, plus the paths themselves.
+  IFS=':' read -ra paths <<< "$SEARCH_PATHS"
+  existing=()
+  for p in "${paths[@]}"; do [ -d "$p" ] && existing+=("$p"); done
+  [ ${#existing[@]} -eq 0 ] && { echo "tmux-sessionizer: no search paths exist" >&2; exit 1; }
+
+  if command -v fd >/dev/null 2>&1; then
+    candidates=$(fd --min-depth 1 --max-depth 2 --type d --hidden --exclude .git \
+                    --exclude node_modules . "${existing[@]}" 2>/dev/null)
+  else
+    candidates=$(find "${existing[@]}" -mindepth 1 -maxdepth 2 -type d \
+                    -not -path '*/.git/*' -not -path '*/node_modules/*' 2>/dev/null)
+  fi
+
+  selected=$(printf '%s\n%s\n' "$(printf '%s\n' "${existing[@]}")" "$candidates" \
+             | sed "s|^$HOME|~|" \
+             | awk 'NF' | sort -u \
+             | fzf --reverse --border --prompt='project > ' \
+                   --preview 'eza --tree --level=1 --color=always ${HOME}/${1#\~/} 2>/dev/null || ls' )
+  selected="${selected/#\~/$HOME}"
+fi
+
+[ -z "$selected" ] && exit 0
+[ -d "$selected" ] || { echo "tmux-sessionizer: not a directory: $selected" >&2; exit 1; }
+
+# tmux session names can't contain . or :, so flatten them.
+name=$(basename "$selected" | tr '.:' '__')
+
+# Not inside tmux and no server running: just start one.
+if [ -z "${TMUX:-}" ] && ! pgrep -xq tmux 2>/dev/null; then
+  exec tmux new-session -s "$name" -c "$selected"
+fi
+
+# Create the session detached if it isn't there yet.
+if ! tmux has-session -t="$name" 2>/dev/null; then
+  tmux new-session -ds "$name" -c "$selected"
+fi
+
+# Attach, or switch if we're already inside tmux.
+if [ -z "${TMUX:-}" ]; then
+  exec tmux attach-session -t "$name"
+else
+  exec tmux switch-client -t "$name"
+fi

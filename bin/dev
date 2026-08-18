@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# dev - open a project in the three-pane working layout.
+#
+#   dev                 use the current directory
+#   dev ~/keel/thing    use that directory
+#   dev -p              fuzzy-pick a project first
+#   dev -a codex        run a different agent in the top-right pane
+#   dev -A              don't start an agent, just a shell
+#
+# Layout:
+#   +----------------+--------+
+#   |                | agent  |
+#   |     editor     +--------+
+#   |                | shell  |
+#   +----------------+--------+
+#
+# Re-running against a live session just attaches to it. It never re-sends
+# commands into panes that are already running something, so `dev` is safe to
+# type out of habit.
+
+set -euo pipefail
+
+AGENT="${DEV_AGENT:-claude}"
+START_AGENT=1
+PICK=0
+EDITOR_CMD="${EDITOR:-nvim}"
+RIGHT_WIDTH="${DEV_RIGHT_WIDTH:-40%}"
+
+die() { printf 'dev: %s\n' "$*" >&2; exit 1; }
+
+while getopts ":pa:Ah" opt; do
+  case "$opt" in
+    p) PICK=1 ;;
+    a) AGENT="$OPTARG" ;;
+    A) START_AGENT=0 ;;
+    h) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    \?) die "unknown option -$OPTARG (try -h)" ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+command -v tmux >/dev/null || die "tmux is not installed"
+
+# --- work out which directory ----------------------------------------------
+if [ "$PICK" -eq 1 ]; then
+  command -v tmux-sessionizer >/dev/null || die "-p needs tmux-sessionizer on PATH"
+  # Reuse the sessionizer's search paths, but only to choose a directory.
+  SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/keel:$HOME/work:$HOME/scratch}"
+  IFS=':' read -ra paths <<< "$SEARCH_PATHS"
+  existing=()
+  for p in "${paths[@]}"; do [ -d "$p" ] && existing+=("$p"); done
+  [ ${#existing[@]} -gt 0 ] || die "none of the search paths exist"
+  DIR=$(fd --min-depth 1 --max-depth 2 --type d --hidden --exclude .git "${existing[@]}" 2>/dev/null \
+        | fzf --reverse --border --prompt='project > ') || exit 0
+  [ -n "$DIR" ] || exit 0
+else
+  DIR="${1:-$PWD}"
+fi
+
+DIR="${DIR/#\~/$HOME}"
+[ -d "$DIR" ] || die "not a directory: $DIR"
+DIR="$(cd "$DIR" && pwd -P)"
+
+# tmux session names cannot contain . or :
+NAME="$(basename "$DIR" | tr '.:' '__')"
+
+attach() {
+  if [ -n "${TMUX:-}" ]; then
+    exec tmux switch-client -t "$NAME"
+  else
+    exec tmux attach-session -t "$NAME"
+  fi
+}
+
+# --- already running? just go there ----------------------------------------
+if tmux has-session -t="$NAME" 2>/dev/null; then
+  printf 'dev: attaching to existing session "%s"\n' "$NAME"
+  attach
+fi
+
+# --- build it ---------------------------------------------------------------
+# Every pane runs a normal shell and gets its command typed into it, rather
+# than running the command as the pane's process. That way a pane survives the
+# program exiting, instead of closing and wrecking the layout.
+
+tmux new-session -d -s "$NAME" -c "$DIR" -n dev
+
+# right column
+tmux split-window -h -l "$RIGHT_WIDTH" -t "$NAME:dev" -c "$DIR"
+# split the right column into agent (top) and shell (bottom)
+tmux split-window -v -t "$NAME:dev.2" -c "$DIR"
+
+# Pane indexes are 1-based (pane-base-index 1 in tmux.conf):
+#   .1 editor   .2 agent   .3 shell
+tmux send-keys -t "$NAME:dev.1" "$EDITOR_CMD ." C-m
+
+if [ "$START_AGENT" -eq 1 ] && command -v "${AGENT%% *}" >/dev/null; then
+  tmux send-keys -t "$NAME:dev.2" "$AGENT" C-m
+elif [ "$START_AGENT" -eq 1 ]; then
+  tmux send-keys -t "$NAME:dev.2" "# '${AGENT%% *}' not found on PATH" C-m
+fi
+
+# Start on the editor.
+tmux select-pane -t "$NAME:dev.1"
+
+attach

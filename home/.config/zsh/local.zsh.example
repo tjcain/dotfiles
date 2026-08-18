@@ -1,0 +1,10 @@
+# Copy to local.zsh for machine-specific settings. local.zsh is gitignored,
+# so this is where anything private or per-machine goes:
+#
+#   export ANTHROPIC_API_KEY="..."
+#   export AWS_PROFILE="work"
+#   path=("$HOME/some/machine/specific/bin" $path)
+#   alias vpn='...'
+#
+# Prefer a secret manager over plain text where you can:
+#   export SOME_TOKEN="$(op read op://vault/item/field)"

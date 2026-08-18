@@ -1,0 +1,90 @@
+# Prompt. Two lines: context on the first, a bare prompt character on the
+# second, so long paths and git state never push what you type off to the right.
+
+add_newline = true
+command_timeout = 800
+
+format = """
+$directory$git_branch$git_state$git_status$golang$nodejs$python$dart$rust$kubernetes$cmd_duration
+$character"""
+
+[character]
+success_symbol = "[❯](purple)"
+error_symbol = "[❯](red)"
+vimcmd_symbol = "[❮](green)"
+
+[directory]
+style = "bold cyan"
+truncation_length = 3
+truncate_to_repo = true
+read_only = " 󰌾"
+
+[git_branch]
+symbol = " "
+style = "bold purple"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "bold yellow"
+format = '([$all_status$ahead_behind]($style) )'
+conflicted = "≠${count} "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕⇡${ahead_count}⇣${behind_count} "
+untracked = "?${count} "
+stashed = "≡${count} "
+modified = "!${count} "
+staged = "+${count} "
+renamed = "»${count} "
+deleted = "✘${count} "
+
+[git_state]
+style = "bold red"
+format = '\([$state( $progress_current/$progress_total)]($style)\) '
+
+# Language versions, shown only inside a project that actually uses them.
+[golang]
+symbol = " "
+format = "[$symbol($version )]($style)"
+style = "cyan"
+
+[nodejs]
+symbol = " "
+format = "[$symbol($version )]($style)"
+style = "green"
+
+[python]
+symbol = " "
+format = '[$symbol($version )(\($virtualenv\) )]($style)'
+style = "yellow"
+
+[dart]
+symbol = " "
+format = "[$symbol($version )]($style)"
+style = "blue"
+
+[rust]
+symbol = " "
+format = "[$symbol($version )]($style)"
+style = "red"
+
+# Only shows when a kube context is set - a useful guard against running
+# kubectl against the wrong cluster.
+[kubernetes]
+disabled = false
+symbol = "☸ "
+format = '[$symbol$context( \($namespace\))]($style) '
+style = "bold red"
+detect_files = ["k8s", "Chart.yaml", "skaffold.yaml"]
+detect_folders = ["k8s", "manifests"]
+
+# Only report duration once a command was slow enough to care about.
+[cmd_duration]
+min_time = 2000
+format = "[took $duration]($style) "
+style = "dimmed yellow"
+
+[hostname]
+ssh_only = true
+format = "[$hostname]($style) "
+style = "bold dimmed red"

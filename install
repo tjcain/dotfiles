@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# install - set this machine up from the repo. Safe to re-run at any time.
+#
+#   ./install                 full setup for a machine you work on
+#   ./install --minimal       shell + nvim + tmux + git only (servers, containers)
+#   ./install --no-packages   just link the config, install nothing
+#   ./install --dry-run       show what would happen
+#
+# Anything it replaces is moved to ~/.dotfiles-backup/<timestamp>/ first.
+
+set -euo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib/common.sh
+source "$DOTFILES_DIR/lib/common.sh"
+# shellcheck source=lib/packages.sh
+source "$DOTFILES_DIR/lib/packages.sh"
+
+MINIMAL=0
+NO_PACKAGES=0
+DRY_RUN=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --minimal)     MINIMAL=1 ;;
+    --no-packages) NO_PACKAGES=1 ;;
+    --dry-run)     DRY_RUN=1 ;;
+    -h|--help)     sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)             die "unknown option: $1 (try --help)" ;;
+  esac
+  shift
+done
+
+OS="$(detect_os)"
+PKGMGR="$(detect_pkgmgr)"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  # Neuter everything that changes the machine.
+  link()        { info "would link $2 -> $1"; }
+  run()         { info "would run: $*"; }
+  backup_path() { [ -e "$1" ] && info "would back up $1"; return 0; }
+else
+  run() { "$@"; }
+fi
+
+printf '%s\n' "  dotfiles - $OS, package manager: $PKGMGR$([ "$MINIMAL" -eq 1 ] && echo ', minimal profile')"
+
+# ---------------------------------------------------------------- 1. packages
+install_packages() {
+  step "Installing packages"
+  if [ "$NO_PACKAGES" -eq 1 ]; then skip "skipped (--no-packages)"; return; fi
+
+  case "$PKGMGR" in
+    brew)
+      [ "$OS" = "macos" ] || { warn "brew found on non-macOS; skipping Brewfile"; return; }
+      if [ "$MINIMAL" -eq 1 ]; then
+        run brew install git zsh tmux neovim fzf ripgrep fd bat jq starship zoxide
+      else
+        info "brew bundle (this takes a while on a fresh machine)"
+        run brew bundle --file="$DOTFILES_DIR/Brewfile" || warn "some brew packages failed; continuing"
+      fi
+      ok "packages installed"
+      ;;
+    apt-get)
+      can_sudo || { warn "no sudo; skipping package install"; return; }
+      local list; list=$([ "$MINIMAL" -eq 1 ] && echo "$PKGS_MINIMAL_APT" || echo "$PKGS_APT")
+      run sudo apt-get update -qq
+      # shellcheck disable=SC2086
+      run sudo apt-get install -y -qq $list || warn "some apt packages failed; continuing"
+      install_from_upstream
+      ok "packages installed"
+      ;;
+    pacman)
+      can_sudo || { warn "no sudo; skipping package install"; return; }
+      local list; list=$([ "$MINIMAL" -eq 1 ] && echo "$PKGS_MINIMAL_PACMAN" || echo "$PKGS_PACMAN")
+      # shellcheck disable=SC2086
+      run sudo pacman -Sy --needed --noconfirm $list || warn "some pacman packages failed; continuing"
+      install_from_upstream
+      ok "packages installed"
+      ;;
+    dnf)
+      can_sudo || { warn "no sudo; skipping package install"; return; }
+      local list; list=$([ "$MINIMAL" -eq 1 ] && echo "$PKGS_MINIMAL_DNF" || echo "$PKGS_DNF")
+      # shellcheck disable=SC2086
+      run sudo dnf install -y -q $list || warn "some dnf packages failed; continuing"
+      install_from_upstream
+      ok "packages installed"
+      ;;
+    apk)
+      can_sudo || { warn "no sudo; skipping package install"; return; }
+      local list; list=$([ "$MINIMAL" -eq 1 ] && echo "$PKGS_MINIMAL_APK" || echo "$PKGS_APK")
+      # shellcheck disable=SC2086
+      run sudo apk add --no-cache $list || warn "some apk packages failed; continuing"
+      install_from_upstream
+      ok "packages installed"
+      ;;
+    none)
+      warn "no supported package manager found - link-only install"
+      ;;
+  esac
+}
+
+# ------------------------------------------------------------- 2. zsh plugins
+install_zsh_plugins() {
+  step "zsh plugins"
+  local dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/plugins"
+  # Where brew is installed, these come as packages; elsewhere, clone them.
+  if have brew; then
+    local prefix; prefix="$(brew --prefix 2>/dev/null || true)"
+    if [ -n "$prefix" ] && [ -d "$prefix/share/zsh-autosuggestions" ]; then
+      skip "provided by homebrew"
+      return
+    fi
+  fi
+  mkdir -p "$dir"
+  for repo in zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting; do
+    local name="${repo##*/}"
+    if [ -d "$dir/$name/.git" ]; then
+      run git -C "$dir/$name" pull --quiet --ff-only || warn "could not update $name"
+      skip "$name already installed"
+    else
+      run git clone --depth 1 --quiet "https://github.com/$repo" "$dir/$name" \
+        && ok "$name" || warn "could not clone $name"
+    fi
+  done
+}
+
+# ------------------------------------------------------------ 3. link configs
+# An explicit map rather than `stow`. It's the same idea - symlink the repo into
+# $HOME - but it states exactly what this repo owns, has no dependency to
+# install first (so it works in a bare container), and can't surprise you with
+# stow's directory-folding rules.
+link_configs() {
+  step "Linking config"
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+  link "$DOTFILES_DIR/home/.zshenv"                "$HOME/.zshenv"
+  link "$DOTFILES_DIR/home/.config/zsh"            "$cfg/zsh"
+  link "$DOTFILES_DIR/home/.config/git"            "$cfg/git"
+  link "$DOTFILES_DIR/home/.config/nvim"           "$cfg/nvim"
+  link "$DOTFILES_DIR/home/.config/tmux"           "$cfg/tmux"
+  link "$DOTFILES_DIR/home/.config/bat"            "$cfg/bat"
+  link "$DOTFILES_DIR/home/.config/starship.toml"  "$cfg/starship.toml"
+
+  # GUI-only config: pointless on a server or in a container.
+  if [ "$MINIMAL" -eq 0 ]; then
+    link "$DOTFILES_DIR/home/.config/wezterm"      "$cfg/wezterm"
+  else
+    skip "wezterm (minimal profile)"
+  fi
+
+  ok "config linked"
+}
+
+# ------------------------------------------------------------ 4. git identity
+# The repo holds the personal identity. Work identities stay on the machine,
+# untracked, and are included per-directory by ~/.config/git/config.
+setup_git_identity() {
+  step "Git identity"
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+  # Carry over an existing work identity from the pre-XDG location.
+  if [ -f "$HOME/.gitconfig-keel" ] && [ ! -e "$cfg/git/config-keel" ]; then
+    run cp "$HOME/.gitconfig-keel" "$cfg/git/config-keel"
+    ok "carried over ~/.gitconfig-keel"
+  fi
+
+  # ~/.gitconfig overrides ~/.config/git/config, so it has to go.
+  if [ -f "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
+    backup_path "$HOME/.gitconfig"
+    ok "moved ~/.gitconfig aside so the repo config takes effect"
+  fi
+
+  for f in config-keel config-work; do
+    [ -e "$cfg/git/$f" ] || skip "no $f (optional; create it for a per-directory identity)"
+  done
+}
+
+# --------------------------------------------------------------- 5. agent cfg
+# One policy file, read by every agent.
+link_agent_configs() {
+  step "Agent configuration"
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+  local policy="$DOTFILES_DIR/AGENTS.md"
+
+  run mkdir -p "$HOME/.claude" "$HOME/.codex" "$cfg/opencode"
+  link "$policy" "$HOME/.claude/CLAUDE.md"
+  link "$policy" "$HOME/.codex/AGENTS.md"
+  link "$policy" "$cfg/opencode/AGENTS.md"
+  ok "AGENTS.md linked into claude, codex and opencode"
+  skip "~/.claude/settings.json left alone (machine-specific, not tracked)"
+}
+
+# ------------------------------------------------------------------ 6. shell
+set_default_shell() {
+  step "Default shell"
+  local zsh_path; zsh_path="$(command -v zsh || true)"
+  [ -n "$zsh_path" ] || { warn "zsh not installed; skipping"; return; }
+
+  if [ "${SHELL:-}" = "$zsh_path" ]; then skip "already zsh"; return; fi
+  if [ "$MINIMAL" -eq 1 ]; then skip "not changing shell in minimal profile"; return; fi
+
+  grep -qxF "$zsh_path" /etc/shells 2>/dev/null || {
+    can_sudo && run sh -c "echo '$zsh_path' | sudo tee -a /etc/shells >/dev/null" \
+      || { warn "could not register $zsh_path in /etc/shells"; return; }
+  }
+  run chsh -s "$zsh_path" && ok "default shell set to $zsh_path (takes effect on next login)" \
+    || warn "chsh failed; run: chsh -s $zsh_path"
+}
+
+# ------------------------------------------------------------------ 7. finish
+post_install() {
+  step "Finishing up"
+
+  # Directories the config expects to exist.
+  run mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/zsh" \
+               "${XDG_CACHE_HOME:-$HOME/.cache}/zsh" \
+               "$HOME/.local/bin" \
+               "$HOME/scratch/practice"
+
+  if have bat || have batcat; then
+    run sh -c "$(command -v bat || command -v batcat) cache --build >/dev/null 2>&1" || true
+  fi
+
+  if have nvim; then
+    info "syncing neovim plugins (first run downloads a lot; ctrl-c is safe)"
+    run nvim --headless "+Lazy! sync" +qa 2>/dev/null || warn "nvim plugin sync had errors - open nvim and run :Lazy"
+    ok "neovim ready"
+  fi
+}
+
+# -------------------------------------------------------------------- run it
+install_packages
+install_zsh_plugins
+link_configs
+setup_git_identity
+link_agent_configs
+set_default_shell
+post_install
+
+step "Done"
+if [ -n "$BACKUP_DIR" ]; then
+  info "replaced files are in $BACKUP_DIR"
+fi
+cat <<'EOF'
+
+    Next:
+      exec zsh                 start a new shell with the new config
+      nvim                     first launch installs LSP servers via mason
+      tmux                     prefix is ctrl-b (ctrl-s also works)
+      scratch -p go two-sum    a practice project, agents won't solve it for you
+      alt-f                    fuzzy project switcher
+
+    Machine-specific settings that shouldn't be committed:
+      ~/.config/zsh/local.zsh        (copy local.zsh.example)
+      ~/.config/git/config-keel      work git identity
+      ~/.config/tmux/local.conf      tmux overrides
+EOF

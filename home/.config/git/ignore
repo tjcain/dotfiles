@@ -1,0 +1,41 @@
+# Global gitignore - things that should never be committed to any repo,
+# regardless of what that repo's own .gitignore says.
+
+# macOS
+.DS_Store
+.AppleDouble
+._*
+.Spotlight-V100
+.Trashes
+
+# Linux
+.directory
+.fuse_hidden*
+.nfs*
+
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Editors
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+!.vscode/settings.json
+tags
+.nvimlog
+
+# Environment and secrets
+.env.local
+.envrc.local
+*.pem
+*.key
+
+# Direnv
+.direnv/
+
+# Agent scratch
+**/.claude/settings.local.json

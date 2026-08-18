@@ -1,0 +1,5 @@
+# bat: used directly, and as the pager for git via delta.
+--theme="TwoDark"
+--style="numbers,changes,header"
+--italic-text=always
+--paging=auto

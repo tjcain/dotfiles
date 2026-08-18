@@ -1,0 +1,151 @@
+# Git config, XDG location. Note this replaces ~/.gitconfig - if that file
+# still exists it wins over this one, so ./install moves it aside.
+
+[user]
+	name = Tom Cain
+	email = tom@tjcain.com
+
+# Work identity lives outside the repo. ./install writes config-keel from your
+# existing ~/.gitconfig-keel, and .gitignore keeps it untracked.
+[includeIf "gitdir:~/keel/"]
+	path = config-keel
+[includeIf "gitdir:~/work/"]
+	path = config-work
+
+[core]
+	editor = nvim
+	excludesfile = ~/.config/git/ignore
+	autocrlf = input          # never write CRLF into the repo, even on Windows
+	fsmonitor = true          # background file watcher; big speedup on large repos
+	untrackedCache = true
+
+[init]
+	defaultBranch = main
+
+[pull]
+	ff = only                 # never create a surprise merge commit on pull
+
+[push]
+	default = simple
+	autoSetupRemote = true    # `git push` on a new branch just works
+	followTags = true
+
+[fetch]
+	prune = true              # delete local refs for branches deleted upstream
+	pruneTags = true
+
+[rebase]
+	autoStash = true          # stash/restore around a rebase automatically
+	autoSquash = true
+	updateRefs = true         # keep stacked branches pointing at the right commits
+
+[merge]
+	conflictStyle = zdiff3    # show the common ancestor in conflicts - much easier
+
+[diff]
+	algorithm = histogram     # better hunk matching than patience
+	colorMoved = zebra        # distinguish moved code from added/removed
+	mnemonicPrefix = true     # i/ w/ c/ prefixes instead of a/ b/
+	renames = copies
+	submodule = log
+
+[branch]
+	sort = -committerdate     # most recent first in `git branch`
+
+[tag]
+	sort = -version:refname
+
+[log]
+	date = iso
+
+[status]
+	showUntrackedFiles = all
+	submoduleSummary = true
+
+[commit]
+	verbose = true            # show the diff in the commit message editor
+
+[rerere]
+	enabled = true            # remember conflict resolutions and replay them
+	autoupdate = true
+
+[help]
+	autocorrect = prompt      # ask before running the command it thinks you meant
+
+[color]
+	ui = auto
+
+[transfer]
+	fsckobjects = true
+[fetch "fsck"]
+	objects = true
+
+# --- delta, if installed ----------------------------------------------------
+# Falls back to plain git diff when delta isn't on the machine.
+[pager]
+	diff = delta
+	log = delta
+	reflog = delta
+	show = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true           # n / N to jump between files in the diff
+	line-numbers = true
+	hyperlinks = true
+	syntax-theme = TwoDark
+
+[alias]
+	# --- status / inspection
+	s = status --short --branch
+	st = status
+	d = diff
+	ds = diff --staged
+	# one-line graph log
+	ll = log --graph --abbrev-commit --decorate --format=format:'%C(bold blue)%h%C(reset) %C(bold green)(%ar)%C(reset) %C(white)%s%C(reset) %C(dim white)- %an%C(reset)%C(bold yellow)%d%C(reset)'
+	# branches by how recently you touched them - the old `wip` alias, kept
+	wip = for-each-ref --sort=-committerdate --format='%(color:green)%(committerdate:relative)%09%(color:reset)%(refname:short)' refs/heads
+	# what changed in a commit, files only
+	files = show --name-status --format=
+	# who last touched each line, ignoring pure-formatting commits
+	praise = blame -w -C -C -C
+
+	# --- doing things
+	a = add
+	aa = add --all
+	ap = add --patch          # stage hunk by hunk - the best code-review habit
+	c = commit
+	ci = commit
+	amend = commit --amend
+	amendn = commit --amend --no-edit
+	co = checkout
+	sw = switch
+	nb = switch --create
+	b = branch -v
+	p = push
+	pl = pull --ff-only
+	f = fetch --all --prune
+
+	# --- undoing things
+	unstage = restore --staged
+	uncommit = reset --soft HEAD^
+	discard = restore
+	# what did HEAD point at before? the safety net for a bad rebase/reset
+	undo = reset --soft HEAD@{1}
+
+	# --- stash
+	ss = stash push
+	sl = stash list
+	sa = stash apply
+	sd = stash drop
+
+	# --- rebase
+	rc = rebase --continue
+	rs = rebase --skip
+	ra = rebase --abort
+	ri = rebase --interactive
+
+	# --- housekeeping
+	# delete local branches whose upstream is gone
+	gone = "!git fetch --prune && git branch -vv | awk '/: gone]/{print $1}' | xargs -r git branch -D"
+	root = rev-parse --show-toplevel
