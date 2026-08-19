@@ -38,6 +38,11 @@ bindkey '^z' _resume_job
 # ctrl-f is already taken by autosuggest-accept, hence alt.
 # This does shadow emacs-mode's alt-f = forward-word; alt-RightArrow, bound
 # above, still does forward-word if you want it.
-_sessionizer() { tmux-sessionizer; zle reset-prompt }
+#
+# Run it as a real command rather than from inside the widget: zle gives
+# widgets /dev/null on stdin, and `tmux attach` needs a terminal there or it
+# dies with "open terminal failed". push-input stashes a half-typed line and
+# zsh restores it once the sessionizer returns.
+_sessionizer() { [[ -n $BUFFER ]] && zle push-input; BUFFER='tmux-sessionizer'; zle accept-line }
 zle -N _sessionizer
 bindkey '^[f' _sessionizer
