@@ -74,6 +74,14 @@ config.keys = {
   { key = "b", mods = "SUPER",       action = wezterm.action.SendKey({ key = "b", mods = "CTRL" }) },
 }
 
+-- On the British Mac layout `#` is option-3, but left Option is Meta (above),
+-- so the keypress arrives as M-3 and the shell reads it as a digit argument.
+-- Type the character instead; nothing here wants an M-3 binding. Elsewhere `#`
+-- has its own key, so this only belongs on macOS.
+if is_macos() then
+  table.insert(config.keys, { key = "3", mods = "ALT", action = wezterm.action.SendString("#") })
+end
+
 -- Clicking a path or url opens it; ctrl-click follows links only.
 config.hyperlink_rules = wezterm.default_hyperlink_rules()
 table.insert(config.hyperlink_rules, {
