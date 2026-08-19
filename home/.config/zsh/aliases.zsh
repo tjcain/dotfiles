@@ -63,9 +63,12 @@ alias vc='$EDITOR $XDG_CONFIG_HOME/nvim'
 alias dot='cd $DOTFILES'
 
 # --- tmux -------------------------------------------------------------------
+alias t='tmux'
 alias ta='tmux attach'
 alias tl='tmux list-sessions'
 alias tn='tmux new -s'
+# One long-lived catch-all session: attach if it exists, create it if not.
+alias tw='tmux new-session -A -s work'
 
 # --- language toolchains ----------------------------------------------------
 alias gt='go test ./...'
@@ -82,3 +85,6 @@ alias py='python3'
 alias cl='claude'
 alias clc='claude --continue'
 alias clr='claude --resume'
+# Auto mode still asks about anything destructive or outward-facing; it is not
+# the same as bypassing permission checks.
+alias cca='claude --permission-mode auto'

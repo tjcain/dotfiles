@@ -23,7 +23,7 @@ config.cursor_blink_rate = 0            -- a blinking cursor is a distraction
 
 config.window_decorations = is_macos() and "RESIZE" or "TITLE|RESIZE"
 config.window_padding = { left = 12, right = 12, top = 12, bottom = 8 }
-config.window_background_opacity = 0.97
+config.window_background_opacity = 0.88
 config.macos_window_background_blur = 20
 config.adjust_window_size_when_changing_font_size = false
 config.scrollback_lines = 50000
