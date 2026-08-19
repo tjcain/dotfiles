@@ -5,10 +5,8 @@
 	name = Tom Cain
 	email = tom@tjcain.com
 
-# Work identity lives outside the repo. ./install writes config-keel from your
-# existing ~/.gitconfig-keel, and .gitignore keeps it untracked.
-[includeIf "gitdir:~/keel/"]
-	path = config-keel
+# Work identity lives outside the repo: create config-work with its own [user]
+# block, and .gitignore keeps it untracked.
 [includeIf "gitdir:~/work/"]
 	path = config-work
 

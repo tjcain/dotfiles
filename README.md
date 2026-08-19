@@ -79,8 +79,7 @@ These are gitignored by design. Nothing secret belongs in this repo.
 | File | For |
 |---|---|
 | `~/.config/zsh/local.zsh` | env vars, API keys, per-machine PATH. Copy `local.zsh.example` |
-| `~/.config/git/config-keel` | work git identity, included for repos under `~/keel/` |
-| `~/.config/git/config-work` | another work identity, for repos under `~/work/` |
+| `~/.config/git/config-work` | work git identity, included for repos under `~/work/` |
 | `~/.config/tmux/local.conf` | tmux overrides |
 
 ## Interview practice
@@ -103,7 +102,7 @@ without it doing the part you are trying to get good at again.
 
 ```sh
 dev                  # this directory
-dev ~/keel/thing     # that one
+dev ~/work/thing     # that one
 dev -p               # fuzzy-pick a project first
 dev -A               # no agent, just a shell
 ```

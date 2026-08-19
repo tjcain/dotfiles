@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/keel:$HOME/work:$HOME/scratch:$HOME/.config}"
+SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/work:$HOME/scratch:$HOME/.config}"
 
 if [ $# -eq 1 ]; then
   selected="$1"

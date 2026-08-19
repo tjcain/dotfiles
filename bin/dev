@@ -2,7 +2,7 @@
 # dev - open a project in the three-pane working layout.
 #
 #   dev                 use the current directory
-#   dev ~/keel/thing    use that directory
+#   dev ~/work/thing    use that directory
 #   dev -p              fuzzy-pick a project first
 #   dev -a codex        run a different agent in the top-right pane
 #   dev -A              don't start an agent, just a shell
@@ -45,7 +45,7 @@ command -v tmux >/dev/null || die "tmux is not installed"
 if [ "$PICK" -eq 1 ]; then
   command -v tmux-sessionizer >/dev/null || die "-p needs tmux-sessionizer on PATH"
   # Reuse the sessionizer's search paths, but only to choose a directory.
-  SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/keel:$HOME/work:$HOME/scratch}"
+  SEARCH_PATHS="${TS_SEARCH_PATHS:-$HOME/projects:$HOME/work:$HOME/scratch}"
   IFS=':' read -ra paths <<< "$SEARCH_PATHS"
   existing=()
   for p in "${paths[@]}"; do [ -d "$p" ] && existing+=("$p"); done

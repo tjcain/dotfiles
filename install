@@ -159,21 +159,14 @@ setup_git_identity() {
   step "Git identity"
   local cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-  # Carry over an existing work identity from the pre-XDG location.
-  if [ -f "$HOME/.gitconfig-keel" ] && [ ! -e "$cfg/git/config-keel" ]; then
-    run cp "$HOME/.gitconfig-keel" "$cfg/git/config-keel"
-    ok "carried over ~/.gitconfig-keel"
-  fi
-
   # ~/.gitconfig overrides ~/.config/git/config, so it has to go.
   if [ -f "$HOME/.gitconfig" ] && [ ! -L "$HOME/.gitconfig" ]; then
     backup_path "$HOME/.gitconfig"
     ok "moved ~/.gitconfig aside so the repo config takes effect"
   fi
 
-  for f in config-keel config-work; do
-    [ -e "$cfg/git/$f" ] || skip "no $f (optional; create it for a per-directory identity)"
-  done
+  [ -e "$cfg/git/config-work" ] || \
+    skip "no config-work (optional; create it for a per-directory identity)"
 }
 
 # --------------------------------------------------------------- 5. agent cfg
@@ -253,6 +246,6 @@ cat <<'EOF'
 
     Machine-specific settings that shouldn't be committed:
       ~/.config/zsh/local.zsh        (copy local.zsh.example)
-      ~/.config/git/config-keel      work git identity
+      ~/.config/git/config-work      work git identity
       ~/.config/tmux/local.conf      tmux overrides
 EOF

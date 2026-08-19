@@ -1,6 +1,5 @@
 # Machine-specific and secret. Everything here is intentionally untracked.
 home/.config/zsh/local.zsh
-home/.config/git/config-keel
 home/.config/git/config-work
 home/.config/tmux/local.conf
 
